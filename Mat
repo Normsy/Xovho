@@ -1,0 +1,324 @@
+-- MAT | Auto World Boss + Auto Claim
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+
+-- spam speed in seconds (lower = faster, but more lag / kick risk)
+local JOIN_DELAY = 0.2
+local CLAIM_DELAY = 0.2
+
+local GOLD = Color3.fromRGB(255, 210, 90)
+local PINK = Color3.fromRGB(255, 90, 200)
+local CYAN = Color3.fromRGB(80, 220, 255)
+local DARK = Color3.fromRGB(16, 14, 28)
+local ROW = Color3.fromRGB(30, 27, 48)
+local WHITE = Color3.new(1, 1, 1)
+
+-- remove old copy (this also stops its loops)
+local parent
+pcall(function() parent = gethui() end)
+if not parent then
+	pcall(function() parent = game:GetService("CoreGui") end)
+end
+parent = parent or player:WaitForChild("PlayerGui")
+
+local old = parent:FindFirstChild("MAT_UI")
+if old then old:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "MAT_UI"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+if not pcall(function() gui.Parent = parent end) then
+	gui.Parent = player:WaitForChild("PlayerGui")
+end
+
+local function new(class, props, parentObj)
+	local obj = Instance.new(class)
+	for k, v in pairs(props) do obj[k] = v end
+	obj.Parent = parentObj
+	return obj
+end
+
+local function corner(obj, r)
+	new("UICorner", { CornerRadius = UDim.new(0, r) }, obj)
+end
+
+local function tween(obj, time, props, style, dir)
+	local t = TweenService:Create(obj, TweenInfo.new(time, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
+	t:Play()
+	return t
+end
+
+local glitterColors = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, GOLD),
+	ColorSequenceKeypoint.new(0.3, WHITE),
+	ColorSequenceKeypoint.new(0.55, PINK),
+	ColorSequenceKeypoint.new(0.8, CYAN),
+	ColorSequenceKeypoint.new(1, GOLD),
+})
+
+local gradients = {}
+local function glitter(obj)
+	local g = new("UIGradient", { Color = glitterColors }, obj)
+	table.insert(gradients, g)
+	return g
+end
+
+-- drag (mouse + touch)
+local function draggable(handle, target)
+	local dragging, startPos, startInput = false, nil, nil
+	local info = { moved = false }
+
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			info.moved = false
+			startInput = input.Position
+			startPos = target.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then dragging = false end
+			end)
+		end
+	end)
+
+	local conn
+	conn = UserInputService.InputChanged:Connect(function(input)
+		if not gui.Parent then conn:Disconnect() return end
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local d = input.Position - startInput
+			if d.Magnitude > 6 then info.moved = true end
+			target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+		end
+	end)
+
+	return info
+end
+
+-- main window
+local main = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.35, 0),
+	Size = UDim2.fromOffset(190, 118),
+	BackgroundColor3 = DARK,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+}, gui)
+corner(main, 12)
+local mainScale = new("UIScale", { Scale = 0 }, main)
+local border = new("UIStroke", { Thickness = 2, Color = WHITE }, main)
+glitter(border)
+
+local header = new("Frame", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Active = true }, main)
+
+local title = new("TextLabel", {
+	Position = UDim2.fromOffset(12, 0),
+	Size = UDim2.new(1, -70, 1, 0),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack,
+	Text = "✦ MAT ✦",
+	TextSize = 16,
+	TextColor3 = WHITE,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 3,
+}, header)
+glitter(title)
+
+local function headerButton(text, x)
+	return new("TextButton", {
+		Position = UDim2.new(1, x, 0, 5),
+		Size = UDim2.fromOffset(20, 20),
+		BackgroundColor3 = ROW,
+		Font = Enum.Font.GothamBold,
+		Text = text,
+		TextSize = 13,
+		TextColor3 = WHITE,
+		AutoButtonColor = true,
+		ZIndex = 4,
+	}, header)
+end
+
+local minBtn = headerButton("–", -50)
+local closeBtn = headerButton("×", -26)
+corner(minBtn, 6)
+corner(closeBtn, 6)
+
+-- toggle rows
+local function makeToggle(label, y, delayTime, action)
+	local row = new("TextButton", {
+		Position = UDim2.fromOffset(8, y),
+		Size = UDim2.new(1, -16, 0, 36),
+		BackgroundColor3 = ROW,
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = 2,
+	}, main)
+	corner(row, 8)
+	local rowScale = new("UIScale", {}, row)
+	local stroke = new("UIStroke", {
+		Thickness = 1,
+		Color = WHITE,
+		Transparency = 0.85,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, row)
+
+	new("TextLabel", {
+		Position = UDim2.fromOffset(8, 4),
+		Size = UDim2.new(1, -60, 0, 16),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold,
+		Text = label,
+		TextSize = 11,
+		TextColor3 = WHITE,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 3,
+	}, row)
+
+	local status = new("TextLabel", {
+		Position = UDim2.fromOffset(8, 19),
+		Size = UDim2.new(1, -60, 0, 12),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Gotham,
+		Text = "STOPPED",
+		TextSize = 9,
+		TextColor3 = Color3.fromRGB(150, 145, 170),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 3,
+	}, row)
+
+	local pill = new("Frame", {
+		Position = UDim2.new(1, -44, 0.5, -9),
+		Size = UDim2.fromOffset(36, 18),
+		BackgroundColor3 = Color3.fromRGB(70, 65, 90),
+		ZIndex = 3,
+	}, row)
+	corner(pill, 9)
+
+	local knob = new("Frame", {
+		Position = UDim2.fromOffset(2, 2),
+		Size = UDim2.fromOffset(14, 14),
+		BackgroundColor3 = WHITE,
+		ZIndex = 4,
+	}, pill)
+	corner(knob, 7)
+
+	local on = false
+	local run = 0
+
+	row.MouseButton1Click:Connect(function()
+		on = not on
+		run = run + 1
+		local myRun = run
+
+		rowScale.Scale = 0.92
+		tween(rowScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+		tween(knob, 0.3, { Position = UDim2.fromOffset(on and 20 or 2, 2) }, Enum.EasingStyle.Back)
+		tween(pill, 0.25, { BackgroundColor3 = on and Color3.fromRGB(60, 220, 130) or Color3.fromRGB(70, 65, 90) })
+		tween(stroke, 0.25, { Transparency = on and 0 or 0.85, Color = on and GOLD or WHITE })
+		status.Text = on and "RUNNING ✦ tap to stop" or "STOPPED"
+		status.TextColor3 = on and GOLD or Color3.fromRGB(150, 145, 170)
+
+		if on then
+			task.spawn(function()
+				while on and run == myRun and gui.Parent do
+					local ok, err = pcall(action)
+					if not ok then warn("[MAT] " .. tostring(err)) end
+					task.wait(delayTime)
+				end
+			end)
+		end
+	end)
+end
+
+makeToggle("Auto World Boss", 34, JOIN_DELAY, function()
+	ReplicatedStorage:WaitForChild("WorldBossJoin"):FireServer("Join")
+end)
+
+makeToggle("Auto Claim", 74, CLAIM_DELAY, function()
+	ReplicatedStorage:WaitForChild("WorldBossClaim"):FireServer()
+end)
+
+-- minimized bubble
+local bubble = new("TextButton", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.1, 0, 0.35, 0),
+	Size = UDim2.fromOffset(44, 44),
+	BackgroundColor3 = DARK,
+	Font = Enum.Font.GothamBlack,
+	Text = "MAT",
+	TextSize = 13,
+	TextColor3 = WHITE,
+	Visible = false,
+}, gui)
+corner(bubble, 22)
+local bubbleScale = new("UIScale", { Scale = 0 }, bubble)
+local bubbleStroke = new("UIStroke", { Thickness = 2, Color = WHITE, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, bubble)
+glitter(bubbleStroke)
+
+draggable(header, main)
+local bubbleDrag = draggable(bubble, bubble)
+
+minBtn.MouseButton1Click:Connect(function()
+	tween(mainScale, 0.25, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In).Completed:Wait()
+	main.Visible = false
+	bubble.Visible = true
+	tween(bubbleScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+end)
+
+bubble.MouseButton1Click:Connect(function()
+	if bubbleDrag.moved then return end
+	tween(bubbleScale, 0.2, { Scale = 0 }).Completed:Wait()
+	bubble.Visible = false
+	main.Visible = true
+	tween(mainScale, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+	tween(mainScale, 0.25, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In).Completed:Wait()
+	gui:Destroy()
+end)
+
+-- moving rainbow shine
+task.spawn(function()
+	while gui.Parent do
+		local t = os.clock()
+		for _, g in ipairs(gradients) do
+			g.Rotation = (t * 90) % 360
+			g.Offset = Vector2.new(math.sin(t * 2) * 0.4, 0)
+		end
+		task.wait()
+	end
+end)
+
+-- sparkles
+task.spawn(function()
+	local colors = { GOLD, PINK, CYAN, WHITE }
+	while gui.Parent do
+		if main.Visible then
+			local s = new("TextLabel", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(math.random(), math.random()),
+				Size = UDim2.fromOffset(12, 12),
+				BackgroundTransparency = 1,
+				Text = "✦",
+				TextSize = 2,
+				TextColor3 = colors[math.random(#colors)],
+				ZIndex = 5,
+			}, main)
+			tween(s, 0.4, { TextSize = math.random(8, 13), Rotation = 90 })
+			task.delay(0.4, function()
+				if s.Parent then
+					tween(s, 0.5, { TextTransparency = 1, TextSize = 2, Rotation = 180 })
+					task.delay(0.5, function() s:Destroy() end)
+				end
+			end)
+		end
+		task.wait(0.15)
+	end
+end)
+
+tween(mainScale, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
