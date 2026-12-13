@@ -1,4 +1,4 @@
--- NORMS Key System (Premium only, built-in keys)
+-- NORMS Key System v2 (Premium only)
 local MAIN_SCRIPT = "https://yourserver.com/main.lua" -- loaded after a valid key
 
 local VALID_KEYS = {
@@ -21,107 +21,246 @@ local VALID_KEYS = {
     ["Y47Q-Q6CD-98FB"] = true,
 }
 
-local UIS = game:GetService("UserInputService")
+local MAX_ATTEMPTS = 5   -- wrong tries before a lockout
+local LOCK_SECONDS = 15  -- lockout length
 
+local TweenService = game:GetService("TweenService")
+
+-- Colors
+local TEAL   = Color3.fromRGB(38, 198, 160)
+local RED    = Color3.fromRGB(255, 80, 80)
+local YELLOW = Color3.fromRGB(255, 200, 80)
+local WHITE  = Color3.fromRGB(255, 255, 255)
+local GRAY   = Color3.fromRGB(140, 140, 148)
+local DARK   = Color3.fromRGB(18, 18, 20)
+local FIELD  = Color3.fromRGB(28, 28, 32)
+local LINE   = Color3.fromRGB(45, 45, 52)
+
+local function tween(obj, t, props, style, dir)
+    local tw = TweenService:Create(
+        obj,
+        TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out),
+        props
+    )
+    tw:Play()
+    return tw
+end
+
+-- GUI root
 local parent = (gethui and gethui()) or game:GetService("CoreGui")
 pcall(function() parent:FindFirstChild("NormsKey"):Destroy() end)
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "NormsKey"
 gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
 gui.Parent = parent
 
-local frame = Instance.new("Frame")
-frame.Size = UDim2.fromOffset(320, 190)
-frame.Position = UDim2.new(0.5, -160, 0.5, -95)
-frame.BackgroundColor3 = Color3.fromRGB(18, 18, 20)
+-- Main card (CanvasGroup so the whole thing can fade)
+local frame = Instance.new("CanvasGroup")
+frame.Size = UDim2.fromOffset(340, 262)
+frame.AnchorPoint = Vector2.new(0.5, 0.5)
+frame.Position = UDim2.new(0.5, 0, 0.5, 0)
+frame.BackgroundColor3 = DARK
 frame.BorderSizePixel = 0
+frame.GroupTransparency = 1
 frame.Parent = gui
-Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
-local stroke = Instance.new("UIStroke", frame)
-stroke.Color = Color3.fromRGB(38, 198, 160)
-stroke.Thickness = 1.5
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 14)
 
-local function label(text, size, pos, color, font)
+local frameStroke = Instance.new("UIStroke", frame)
+frameStroke.Color = TEAL
+frameStroke.Thickness = 1.5
+
+local scale = Instance.new("UIScale", frame)
+scale.Scale = 0.85
+
+local function makeLabel(text, size, y, color, font, h)
     local l = Instance.new("TextLabel")
     l.BackgroundTransparency = 1
-    l.Size = UDim2.new(1, -20, 0, size + 4)
-    l.Position = pos
+    l.Size = UDim2.new(1, -30, 0, h or (size + 6))
+    l.Position = UDim2.new(0, 15, 0, y)
     l.Text = text
     l.TextSize = size
     l.TextColor3 = color
-    l.TextXAlignment = Enum.TextXAlignment.Left
     l.Font = font or Enum.Font.GothamBold
+    l.TextXAlignment = Enum.TextXAlignment.Center
+    l.TextYAlignment = Enum.TextYAlignment.Center
     l.Parent = frame
     return l
 end
 
-label("NORMS", 22, UDim2.new(0, 15, 0, 12), Color3.fromRGB(255, 255, 255))
-local status = label("Premium key required", 13, UDim2.new(0, 15, 0, 42),
-    Color3.fromRGB(150, 150, 155), Enum.Font.Gotham)
+-- Header
+makeLabel("NORMS", 28, 16, WHITE, Enum.Font.GothamBlack, 34)
+makeLabel("HORSE TRACKER", 11, 50, TEAL, Enum.Font.GothamBold, 14)
+
+local divider = Instance.new("Frame")
+divider.Size = UDim2.new(1, -40, 0, 1)
+divider.Position = UDim2.new(0, 20, 0, 76)
+divider.BackgroundColor3 = LINE
+divider.BorderSizePixel = 0
+divider.Parent = frame
+
+-- Key field
+local fieldTitle = makeLabel("PREMIUM KEY", 10, 88, GRAY, Enum.Font.GothamBold, 14)
+fieldTitle.TextXAlignment = Enum.TextXAlignment.Left
+fieldTitle.Position = UDim2.new(0, 20, 0, 88)
+fieldTitle.Size = UDim2.new(1, -40, 0, 14)
 
 local box = Instance.new("TextBox")
-box.Size = UDim2.new(1, -30, 0, 38)
-box.Position = UDim2.new(0, 15, 0, 75)
-box.BackgroundColor3 = Color3.fromRGB(30, 30, 34)
+box.Size = UDim2.new(1, -40, 0, 42)
+box.Position = UDim2.new(0, 20, 0, 106)
+box.BackgroundColor3 = FIELD
 box.PlaceholderText = "XXXX-XXXX-XXXX"
+box.PlaceholderColor3 = Color3.fromRGB(95, 95, 102)
 box.Text = ""
-box.TextColor3 = Color3.new(1, 1, 1)
-box.PlaceholderColor3 = Color3.fromRGB(110, 110, 115)
-box.Font = Enum.Font.Gotham
-box.TextSize = 14
+box.TextColor3 = WHITE
+box.Font = Enum.Font.GothamMedium
+box.TextSize = 15
 box.ClearTextOnFocus = false
+box.TextXAlignment = Enum.TextXAlignment.Center
 box.Parent = frame
-Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
+Instance.new("UICorner", box).CornerRadius = UDim.new(0, 9)
 
+local boxStroke = Instance.new("UIStroke", box)
+boxStroke.Color = LINE
+boxStroke.Thickness = 1.2
+
+box.Focused:Connect(function()
+    tween(boxStroke, 0.2, {Color = TEAL})
+end)
+box.FocusLost:Connect(function()
+    tween(boxStroke, 0.2, {Color = LINE})
+end)
+
+-- Status text
+local status = makeLabel("Enter your key to continue", 12, 156, GRAY, Enum.Font.Gotham, 18)
+
+-- Verify button
 local verify = Instance.new("TextButton")
-verify.Size = UDim2.new(1, -30, 0, 38)
-verify.Position = UDim2.new(0, 15, 0, 130)
-verify.BackgroundColor3 = Color3.fromRGB(38, 198, 160)
-verify.Text = "Verify"
-verify.TextColor3 = Color3.new(1, 1, 1)
+verify.Size = UDim2.new(1, -40, 0, 42)
+verify.Position = UDim2.new(0, 20, 0, 182)
+verify.BackgroundColor3 = TEAL
+verify.Text = "VERIFY KEY"
+verify.TextColor3 = WHITE
 verify.Font = Enum.Font.GothamBold
 verify.TextSize = 14
+verify.AutoButtonColor = false
 verify.Parent = frame
-Instance.new("UICorner", verify).CornerRadius = UDim.new(0, 8)
+Instance.new("UICorner", verify).CornerRadius = UDim.new(0, 9)
 
--- Draggable
-local dragging, startPos, startInput
-frame.InputBegan:Connect(function(i)
-    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-        dragging, startInput, startPos = true, i.Position, frame.Position
-    end
-end)
-UIS.InputChanged:Connect(function(i)
-    if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-        local d = i.Position - startInput
-        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-    end
-end)
-UIS.InputEnded:Connect(function(i)
-    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-        dragging = false
-    end
-end)
+local TEAL_HOVER = Color3.fromRGB(52, 220, 180)
+local TEAL_DOWN  = Color3.fromRGB(28, 160, 130)
 
+verify.MouseEnter:Connect(function() tween(verify, 0.15, {BackgroundColor3 = TEAL_HOVER}) end)
+verify.MouseLeave:Connect(function() tween(verify, 0.15, {BackgroundColor3 = TEAL}) end)
+verify.MouseButton1Down:Connect(function() tween(verify, 0.08, {BackgroundColor3 = TEAL_DOWN}) end)
+verify.MouseButton1Up:Connect(function() tween(verify, 0.12, {BackgroundColor3 = TEAL}) end)
+
+-- Footer
+makeLabel("Premium access only  •  v10.4", 10, 238, Color3.fromRGB(95, 95, 102), Enum.Font.Gotham, 14)
+
+-- Helpers
 local function setStatus(text, color)
     status.Text = text
-    status.TextColor3 = color
+    tween(status, 0.2, {TextColor3 = color})
 end
 
-verify.MouseButton1Click:Connect(function()
+local function shake()
+    for _, off in ipairs({14, -14, 10, -10, 6, -6, 0}) do
+        tween(frame, 0.045, {Position = UDim2.new(0.5, off, 0.5, 0)}).Completed:Wait()
+    end
+end
+
+local function flashError()
+    boxStroke.Color = RED
+    frameStroke.Color = RED
+    box.TextColor3 = RED
+    task.spawn(shake)
+    task.delay(0.6, function()
+        tween(boxStroke, 0.4, {Color = LINE})
+        tween(frameStroke, 0.4, {Color = TEAL})
+        tween(box, 0.4, {TextColor3 = WHITE})
+    end)
+end
+
+-- Intro animation
+task.defer(function()
+    tween(frame, 0.45, {GroupTransparency = 0})
+    tween(scale, 0.5, {Scale = 1}, Enum.EasingStyle.Back)
+end)
+
+-- Logic
+local busy = false
+local attempts = 0
+local locked = false
+
+local function lockout()
+    locked = true
+    verify.BackgroundColor3 = Color3.fromRGB(70, 70, 76)
+    for i = LOCK_SECONDS, 1, -1 do
+        setStatus("Too many attempts. Wait " .. i .. "s", RED)
+        verify.Text = "LOCKED"
+        task.wait(1)
+    end
+    locked = false
+    attempts = 0
+    verify.Text = "VERIFY KEY"
+    tween(verify, 0.2, {BackgroundColor3 = TEAL})
+    setStatus("Enter your key to continue", GRAY)
+end
+
+local function submit()
+    if busy or locked then return end
+
     local key = (box.Text:gsub("%s+", "")):upper()
     if key == "" then
-        setStatus("Please enter your key.", Color3.fromRGB(255, 90, 90))
+        setStatus("Please enter your key.", YELLOW)
+        flashError()
         return
     end
 
+    busy = true
+    verify.Text = "CHECKING"
+
+    -- Animated dots while "checking"
+    local checking = true
+    task.spawn(function()
+        local n = 0
+        while checking do
+            n = n % 3 + 1
+            setStatus("Checking key" .. string.rep(".", n), YELLOW)
+            task.wait(0.25)
+        end
+    end)
+
+    task.wait(1) -- short delay for the animation feel
+    checking = false
+
     if VALID_KEYS[key] then
-        setStatus("Key accepted! Loading...", Color3.fromRGB(38, 198, 160))
-        task.wait(0.8)
+        setStatus("Key accepted!", TEAL)
+        verify.Text = "ACCESS GRANTED"
+        tween(frameStroke, 0.3, {Color = TEAL})
+        tween(boxStroke, 0.3, {Color = TEAL})
+        task.wait(0.9)
+
+        tween(scale, 0.35, {Scale = 0.9}, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+        tween(frame, 0.35, {GroupTransparency = 1}).Completed:Wait()
         gui:Destroy()
         loadstring(game:HttpGet(MAIN_SCRIPT))()
     else
-        setStatus("Invalid key.", Color3.fromRGB(255, 90, 90))
+        attempts += 1
+        verify.Text = "VERIFY KEY"
+        setStatus("Invalid key. (" .. attempts .. "/" .. MAX_ATTEMPTS .. ")", RED)
+        flashError()
+        busy = false
+        if attempts >= MAX_ATTEMPTS then
+            task.wait(0.5)
+            lockout()
+        end
     end
+end
+
+verify.MouseButton1Click:Connect(submit)
+box.FocusLost:Connect(function(enterPressed)
+    if enterPressed then submit() end
 end)
