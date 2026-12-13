@@ -1,4 +1,4 @@
--- NORMS Key System v2 (Premium only)
+-- NORMS Key System v4 (Premium only)
 local MAIN_SCRIPT = "https://yourserver.com/main.lua" -- loaded after a valid key
 
 local VALID_KEYS = {
@@ -56,9 +56,9 @@ gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.Parent = parent
 
--- Main card (CanvasGroup so the whole thing can fade)
+-- Main card (CanvasGroup so the whole thing can fade; fixed, not movable)
 local frame = Instance.new("CanvasGroup")
-frame.Size = UDim2.fromOffset(340, 262)
+frame.Size = UDim2.fromOffset(340, 244)
 frame.AnchorPoint = Vector2.new(0.5, 0.5)
 frame.Position = UDim2.new(0.5, 0, 0.5, 0)
 frame.BackgroundColor3 = DARK
@@ -100,7 +100,7 @@ divider.BackgroundColor3 = LINE
 divider.BorderSizePixel = 0
 divider.Parent = frame
 
--- Key field
+-- Key field (no outline)
 local fieldTitle = makeLabel("PREMIUM KEY", 10, 88, GRAY, Enum.Font.GothamBold, 14)
 fieldTitle.TextXAlignment = Enum.TextXAlignment.Left
 fieldTitle.Position = UDim2.new(0, 20, 0, 88)
@@ -110,6 +110,7 @@ local box = Instance.new("TextBox")
 box.Size = UDim2.new(1, -40, 0, 42)
 box.Position = UDim2.new(0, 20, 0, 106)
 box.BackgroundColor3 = FIELD
+box.BorderSizePixel = 0
 box.PlaceholderText = "XXXX-XXXX-XXXX"
 box.PlaceholderColor3 = Color3.fromRGB(95, 95, 102)
 box.Text = ""
@@ -120,17 +121,6 @@ box.ClearTextOnFocus = false
 box.TextXAlignment = Enum.TextXAlignment.Center
 box.Parent = frame
 Instance.new("UICorner", box).CornerRadius = UDim.new(0, 9)
-
-local boxStroke = Instance.new("UIStroke", box)
-boxStroke.Color = LINE
-boxStroke.Thickness = 1.2
-
-box.Focused:Connect(function()
-    tween(boxStroke, 0.2, {Color = TEAL})
-end)
-box.FocusLost:Connect(function()
-    tween(boxStroke, 0.2, {Color = LINE})
-end)
 
 -- Status text
 local status = makeLabel("Enter your key to continue", 12, 156, GRAY, Enum.Font.Gotham, 18)
@@ -156,28 +146,17 @@ verify.MouseLeave:Connect(function() tween(verify, 0.15, {BackgroundColor3 = TEA
 verify.MouseButton1Down:Connect(function() tween(verify, 0.08, {BackgroundColor3 = TEAL_DOWN}) end)
 verify.MouseButton1Up:Connect(function() tween(verify, 0.12, {BackgroundColor3 = TEAL}) end)
 
--- Footer
-makeLabel("Premium access only  •  v10.4", 10, 238, Color3.fromRGB(95, 95, 102), Enum.Font.Gotham, 14)
-
 -- Helpers
 local function setStatus(text, color)
     status.Text = text
     tween(status, 0.2, {TextColor3 = color})
 end
 
-local function shake()
-    for _, off in ipairs({14, -14, 10, -10, 6, -6, 0}) do
-        tween(frame, 0.045, {Position = UDim2.new(0.5, off, 0.5, 0)}).Completed:Wait()
-    end
-end
-
+-- Wrong key: outline and text flash red, then fade back (no shake)
 local function flashError()
-    boxStroke.Color = RED
     frameStroke.Color = RED
     box.TextColor3 = RED
-    task.spawn(shake)
     task.delay(0.6, function()
-        tween(boxStroke, 0.4, {Color = LINE})
         tween(frameStroke, 0.4, {Color = TEAL})
         tween(box, 0.4, {TextColor3 = WHITE})
     end)
@@ -197,9 +176,9 @@ local locked = false
 local function lockout()
     locked = true
     verify.BackgroundColor3 = Color3.fromRGB(70, 70, 76)
+    verify.Text = "LOCKED"
     for i = LOCK_SECONDS, 1, -1 do
         setStatus("Too many attempts. Wait " .. i .. "s", RED)
-        verify.Text = "LOCKED"
         task.wait(1)
     end
     locked = false
@@ -233,14 +212,12 @@ local function submit()
         end
     end)
 
-    task.wait(1) -- short delay for the animation feel
+    task.wait(1)
     checking = false
 
     if VALID_KEYS[key] then
         setStatus("Key accepted!", TEAL)
         verify.Text = "ACCESS GRANTED"
-        tween(frameStroke, 0.3, {Color = TEAL})
-        tween(boxStroke, 0.3, {Color = TEAL})
         task.wait(0.9)
 
         tween(scale, 0.35, {Scale = 0.9}, Enum.EasingStyle.Back, Enum.EasingDirection.In)
