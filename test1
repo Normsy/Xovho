@@ -1,0 +1,127 @@
+-- NORMS Key System (Premium only, built-in keys)
+local MAIN_SCRIPT = "https://yourserver.com/main.lua" -- loaded after a valid key
+
+local VALID_KEYS = {
+    ["2WMG-6TNP-EZM3"] = true,
+    ["3ZEZ-HYRS-EKWX"] = true,
+    ["4XFQ-M8AS-LGA5"] = true,
+    ["6AXD-WZY4-JAZC"] = true,
+    ["6PX3-Y74P-DJ9B"] = true,
+    ["7J8N-HBKZ-GBA9"] = true,
+    ["A8HS-MSE3-LEQR"] = true,
+    ["AZAL-ES77-JJTH"] = true,
+    ["E5QZ-7FFM-VUFH"] = true,
+    ["EDQL-SZ2V-WKMW"] = true,
+    ["EY34-UV5Y-D34Z"] = true,
+    ["L3GV-QSDG-W6UF"] = true,
+    ["N3LG-PP3H-CJDP"] = true,
+    ["PTF9-DPP2-E2SH"] = true,
+    ["UBMZ-EUG2-Z4WB"] = true,
+    ["WA8B-PDMZ-U297"] = true,
+    ["Y47Q-Q6CD-98FB"] = true,
+}
+
+local UIS = game:GetService("UserInputService")
+
+local parent = (gethui and gethui()) or game:GetService("CoreGui")
+pcall(function() parent:FindFirstChild("NormsKey"):Destroy() end)
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "NormsKey"
+gui.ResetOnSpawn = false
+gui.Parent = parent
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(320, 190)
+frame.Position = UDim2.new(0.5, -160, 0.5, -95)
+frame.BackgroundColor3 = Color3.fromRGB(18, 18, 20)
+frame.BorderSizePixel = 0
+frame.Parent = gui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+local stroke = Instance.new("UIStroke", frame)
+stroke.Color = Color3.fromRGB(38, 198, 160)
+stroke.Thickness = 1.5
+
+local function label(text, size, pos, color, font)
+    local l = Instance.new("TextLabel")
+    l.BackgroundTransparency = 1
+    l.Size = UDim2.new(1, -20, 0, size + 4)
+    l.Position = pos
+    l.Text = text
+    l.TextSize = size
+    l.TextColor3 = color
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.Font = font or Enum.Font.GothamBold
+    l.Parent = frame
+    return l
+end
+
+label("NORMS", 22, UDim2.new(0, 15, 0, 12), Color3.fromRGB(255, 255, 255))
+local status = label("Premium key required", 13, UDim2.new(0, 15, 0, 42),
+    Color3.fromRGB(150, 150, 155), Enum.Font.Gotham)
+
+local box = Instance.new("TextBox")
+box.Size = UDim2.new(1, -30, 0, 38)
+box.Position = UDim2.new(0, 15, 0, 75)
+box.BackgroundColor3 = Color3.fromRGB(30, 30, 34)
+box.PlaceholderText = "XXXX-XXXX-XXXX"
+box.Text = ""
+box.TextColor3 = Color3.new(1, 1, 1)
+box.PlaceholderColor3 = Color3.fromRGB(110, 110, 115)
+box.Font = Enum.Font.Gotham
+box.TextSize = 14
+box.ClearTextOnFocus = false
+box.Parent = frame
+Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
+
+local verify = Instance.new("TextButton")
+verify.Size = UDim2.new(1, -30, 0, 38)
+verify.Position = UDim2.new(0, 15, 0, 130)
+verify.BackgroundColor3 = Color3.fromRGB(38, 198, 160)
+verify.Text = "Verify"
+verify.TextColor3 = Color3.new(1, 1, 1)
+verify.Font = Enum.Font.GothamBold
+verify.TextSize = 14
+verify.Parent = frame
+Instance.new("UICorner", verify).CornerRadius = UDim.new(0, 8)
+
+-- Draggable
+local dragging, startPos, startInput
+frame.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        dragging, startInput, startPos = true, i.Position, frame.Position
+    end
+end)
+UIS.InputChanged:Connect(function(i)
+    if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+        local d = i.Position - startInput
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
+UIS.InputEnded:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+local function setStatus(text, color)
+    status.Text = text
+    status.TextColor3 = color
+end
+
+verify.MouseButton1Click:Connect(function()
+    local key = (box.Text:gsub("%s+", "")):upper()
+    if key == "" then
+        setStatus("Please enter your key.", Color3.fromRGB(255, 90, 90))
+        return
+    end
+
+    if VALID_KEYS[key] then
+        setStatus("Key accepted! Loading...", Color3.fromRGB(38, 198, 160))
+        task.wait(0.8)
+        gui:Destroy()
+        loadstring(game:HttpGet(MAIN_SCRIPT))()
+    else
+        setStatus("Invalid key.", Color3.fromRGB(255, 90, 90))
+    end
+end)
